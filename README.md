@@ -7,6 +7,108 @@
 
 ---
 
+NetGuard-BD processes CIC-IDS2017 network-flow data with Apache Spark, trains binary
+traffic classifiers with Spark MLlib, and presents the analysis in a Streamlit
+dashboard. This README starts with setup and run instructions, followed by the
+project's technical progress report.
+
+## Quick start
+
+### Requirements
+
+- Python 3.10.
+- Java available on `PATH` for PySpark 3.5.6.
+- CIC-IDS2017 `MachineLearningCVE` CSV files to regenerate the analysis and models.
+
+Create an environment and install the Python dependencies from the repository root:
+
+```bash
+conda create -n netguard python=3.10
+conda activate netguard
+pip install -r requirements.txt
+```
+
+Alternatively, use a Python 3.10 virtual environment:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+On Windows, `setup.ps1` configures PySpark for an existing Anaconda environment at
+`%USERPROFILE%\anaconda3\envs\py310`. Install the requirements into that environment
+before running the script. It does not create the environment or install packages.
+
+### Dataset location
+
+Place the eight CIC-IDS2017 `MachineLearningCVE` CSV files in:
+
+```text
+~/datasets/MachineLearningCVE/
+```
+
+The main ingestion script, `src/04_profile_data.py`, reads CSV files from this
+directory and writes the cleaned Parquet dataset under `data/processed/`. Raw and
+processed data are excluded from Git because of their size.
+
+Some exploratory scripts (`src/02_inspect_dataset.py`, `src/02_inspect_headers.py`,
+and `src/03_load_dataset.py`) still contain machine-specific Windows paths. Update
+their path variables before running them on another machine; they are not required
+for the main pipeline below.
+
+### Run the pipeline
+
+Run commands from the repository root, in order:
+
+```bash
+python src/04_profile_data.py
+python src/05_spark_sql_analysis.py
+python src/ml/03_clean_ml_data.py
+python src/ml/04_split_dataset.py
+python src/ml/05_train_logistic_regression.py
+python src/ml/06_train_random_forest.py
+python src/export_dashboard_data.py
+```
+
+The first command creates `data/processed/cic_ids2017_cleaned_v3/`. The ML cleaning
+and split stages create `ml_dataset_v1/`, `ml_train_v1/`, and `ml_test_v1/` beneath
+`data/processed/`. The training scripts write the latest model scores and test-set
+sizes to `reports/dashboard_data/logistic_regression_metrics.csv` and
+`reports/dashboard_data/random_forest_metrics.csv`. The export script generates the
+traffic and attack-category summaries used by the dashboard.
+
+`src/ml/01_prepare_ml_data.py` and `src/ml/02_inspect_ml_data.py` are optional data
+inspection steps. `src/ml/07_visualize_results.py` writes the Random Forest figures
+under `reports/figures/`; its plotted values are currently defined in the script and
+should be updated if the model results change.
+
+### Run the dashboard
+
+```bash
+streamlit run dashboard/app.py
+```
+
+The app reads the CSVs in `reports/dashboard_data/` and the images in
+`reports/figures/`. These small report artifacts are tracked in Git, so the dashboard
+can be opened without downloading the raw dataset or rerunning Spark. To refresh the
+model comparison after training, rerun the training scripts and refresh the app.
+
+## Repository map
+
+```text
+NetGuard-BD/
+├── dashboard/app.py                 Streamlit dashboard
+├── data/                             Local raw and generated datasets
+├── reports/
+│   ├── dashboard_data/               CSV summaries and model metrics
+│   └── figures/                      Model visualizations
+├── src/                              Ingestion, profiling, and Spark SQL
+│   └── ml/                           ML preparation, training, and plots
+├── requirements.txt
+└── setup.ps1                         Windows PySpark environment setup
+```
+
 # 1. Introduction
 
 The continuous development of information systems and computer networks generates increasingly large volumes of data. Analyzing this data makes it possible to identify unusual behaviors and potentially malicious activities.
@@ -57,30 +159,15 @@ The project follows a modular structure to separate the different processing sta
 
 ```text
 NetGuard-BD/
-│
-├── data/
-│   └── processed/
-│       ├── cic_ids2017_cleaned_v3/
-│       ├── ml_dataset_v1/
-│       ├── ml_train_v1/
-│       └── ml_test_v1/
-│
-├── src/
-│   ├── ingestion/
-│   ├── analytics/
-│   ├── ml/
-│   ├── 03_load_dataset.py
-│   ├── 04_profile_data.py
-│   └── 05_spark_sql_analysis.py
-│
-├── dashboard/
-│   └── app.py
-│
+├── dashboard/app.py
+├── data/                         # Local raw and generated datasets
 ├── reports/
-│   ├── dashboard_data/
-│   └── figures/
-│
-└── requirements.txt
+│   ├── dashboard_data/           # CSV summaries and model metrics
+│   └── figures/                  # Model visualizations
+├── src/                          # Ingestion, profiling, and Spark SQL
+│   └── ml/                       # ML data prep, training, and visualization
+├── requirements.txt
+└── setup.ps1
 ```
 
 This organization improves code readability, maintainability, and reusability. It also separates data processing, analysis, Machine Learning, and visualization.
