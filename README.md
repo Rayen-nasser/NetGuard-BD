@@ -48,27 +48,28 @@ Place the eight CIC-IDS2017 `MachineLearningCVE` CSV files in:
 ~/datasets/MachineLearningCVE/
 ```
 
-The main ingestion script, `src/04_profile_data.py`, reads CSV files from this
-directory and writes the cleaned Parquet dataset under `data/processed/`. Raw and
-processed data are excluded from Git because of their size.
+The main preprocessing script, `src/preprocessing/04_profile_data.py`, reads CSV
+files from this directory and writes the cleaned Parquet dataset under
+`data/processed/`. Raw and processed data are excluded from Git because of their
+size.
 
-Some exploratory scripts (`src/02_inspect_dataset.py`, `src/02_inspect_headers.py`,
-and `src/03_load_dataset.py`) still contain machine-specific Windows paths. Update
-their path variables before running them on another machine; they are not required
-for the main pipeline below.
+Some ingestion scripts (`src/ingestion/02_inspect_dataset.py`,
+`src/ingestion/02_inspect_headers.py`, and `src/ingestion/03_load_dataset.py`) still
+contain machine-specific Windows paths. Update their path variables before running
+them on another machine; they are not required for the main pipeline below.
 
 ### Run the pipeline
 
 Run commands from the repository root, in order:
 
 ```bash
-python src/04_profile_data.py
-python src/05_spark_sql_analysis.py
+python src/preprocessing/04_profile_data.py
+python src/analytics/05_spark_sql_analysis.py
 python src/ml/03_clean_ml_data.py
 python src/ml/04_split_dataset.py
 python src/ml/05_train_logistic_regression.py
 python src/ml/06_train_random_forest.py
-python src/export_dashboard_data.py
+python src/analytics/export_dashboard_data.py
 ```
 
 The first command creates `data/processed/cic_ids2017_cleaned_v3/`. The ML cleaning
@@ -82,6 +83,8 @@ traffic and attack-category summaries used by the dashboard.
 inspection steps. `src/ml/07_visualize_results.py` writes the Random Forest figures
 under `reports/figures/`; its plotted values are currently defined in the script and
 should be updated if the model results change.
+
+Run the standalone Spark smoke demo with `python tests/spark_smoke_demo.py`.
 
 ### Run the dashboard
 
@@ -103,8 +106,12 @@ NetGuard-BD/
 ├── reports/
 │   ├── dashboard_data/               CSV summaries and model metrics
 │   └── figures/                      Model visualizations
-├── src/                              Ingestion, profiling, and Spark SQL
-│   └── ml/                           ML preparation, training, and plots
+├── src/
+│   ├── analytics/                    Spark SQL and dashboard exports
+│   ├── ingestion/                    Raw dataset inspection and loading
+│   ├── ml/                           ML preparation, training, and plots
+│   └── preprocessing/                Dataset profiling and cleaning
+├── tests/                            Smoke demo and automated tests
 ├── requirements.txt
 └── setup.ps1                         Windows PySpark environment setup
 ```
@@ -164,8 +171,12 @@ NetGuard-BD/
 ├── reports/
 │   ├── dashboard_data/           # CSV summaries and model metrics
 │   └── figures/                  # Model visualizations
-├── src/                          # Ingestion, profiling, and Spark SQL
-│   └── ml/                       # ML data prep, training, and visualization
+├── src/
+│   ├── analytics/                # Spark SQL and dashboard exports
+│   ├── ingestion/                # Raw dataset inspection and loading
+│   ├── ml/                       # ML data prep, training, and visualization
+│   └── preprocessing/            # Dataset profiling and cleaning
+├── tests/                        # Smoke demo and automated tests
 ├── requirements.txt
 └── setup.ps1
 ```
