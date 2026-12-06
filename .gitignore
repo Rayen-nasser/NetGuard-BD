@@ -1,0 +1,21 @@
+# Local environment and installer
+.agents/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+Miniforge3.sh
+
+# Large or generated data and model artifacts
+data/raw/
+data/processed/
+models/
+
+# Local Spark outputs
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Local secrets
+.streamlit/secrets.toml
