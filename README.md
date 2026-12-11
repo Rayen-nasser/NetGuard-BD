@@ -79,6 +79,15 @@ sizes to `reports/dashboard_data/logistic_regression_metrics.csv` and
 `reports/dashboard_data/random_forest_metrics.csv`. The export script generates the
 traffic and attack-category summaries used by the dashboard.
 
+The Random Forest training script also saves the trained model under
+`models/random_forest_v1/`. To test the saved model on 10 representative records,
+export the sample and run the saved-model test:
+
+```bash
+python src/ml/09_export_test_sample.py
+python src/ml/08_test_random_forest.py
+```
+
 `src/ml/01_prepare_ml_data.py` and `src/ml/02_inspect_ml_data.py` are optional data
 inspection steps. `src/ml/07_visualize_results.py` writes the Random Forest figures
 under `reports/figures/`; its plotted values are currently defined in the script and
@@ -97,12 +106,26 @@ The app reads the CSVs in `reports/dashboard_data/` and the images in
 can be opened without downloading the raw dataset or rerunning Spark. To refresh the
 model comparison after training, rerun the training scripts and refresh the app.
 
+The dashboard also provides live model testing. Upload a CSV containing the 77
+numeric feature columns used during Random Forest training, then select
+**Analyze Network Traffic** to generate Normal/Attack predictions and attack
+probabilities. If the CSV includes a `target` column with `0.0` for normal traffic
+and `1.0` for attack traffic, the dashboard also reports actual labels, prediction
+results, a result count, and a confusion matrix.
+
+Live testing requires the trained model in `models/random_forest_v1/` and the
+processed test data in `data/processed/ml_test_v1/` because the app reads feature
+metadata from the test dataset. Missing required features or invalid values are
+reported in the dashboard. Java and PySpark must therefore remain available when
+running the app.
+
 ## Repository map
 
 ```text
 NetGuard-BD/
 ├── dashboard/app.py                 Streamlit dashboard
 ├── data/                             Local raw and generated datasets
+├── models/                           Saved Spark MLlib models
 ├── reports/
 │   ├── dashboard_data/               CSV summaries and model metrics
 │   └── figures/                      Model visualizations
@@ -168,6 +191,7 @@ The project follows a modular structure to separate the different processing sta
 NetGuard-BD/
 ├── dashboard/app.py
 ├── data/                         # Local raw and generated datasets
+├── models/                       # Saved Spark MLlib models
 ├── reports/
 │   ├── dashboard_data/           # CSV summaries and model metrics
 │   └── figures/                  # Model visualizations
@@ -467,6 +491,11 @@ Two algorithms were trained:
 
 Random Forest was trained without feature standardization because this algorithm does not require it.
 
+The trained Random Forest is saved as a Spark MLlib model at
+`models/random_forest_v1/`. The dashboard loads this model and the exact feature
+metadata from `data/processed/ml_test_v1/` to perform live inference on uploaded CSV
+records.
+
 ## 6.4 Model Evaluation
 
 The models were evaluated using the following metrics:
@@ -523,13 +552,15 @@ The main achievements include:
 - Identifying statistically unusual network flows.
 - Developing and comparing two classification models using Spark MLlib.
 - Creating an interactive dashboard using Streamlit.
+- Adding live CSV upload and Random Forest inference to the dashboard.
+- Providing saved-model test and 10-record sample workflows.
 
 The preliminary results indicate that Random Forest performs better than Logistic Regression on the experimental test dataset.
 
 **Remaining work:**
 
 - Complete protocol distribution analysis using appropriate data sources.
-- Finalize and validate the interactive dashboard.
+- Expand dashboard input validation and support additional model export formats.
 - Improve project documentation and reproducibility instructions.
 - Further investigate model performance and limitations.
 - Prepare the final demonstration and oral presentation.
