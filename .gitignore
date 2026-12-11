@@ -10,6 +10,7 @@ Miniforge3.sh
 # Large or generated data and model artifacts
 data/raw/
 data/processed/
+data/testing/
 models/
 
 # Local Spark outputs

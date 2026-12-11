@@ -93,6 +93,12 @@ print(f"Training time: {training_time:.2f} seconds")
 print("Number of trees:", rf_model.getNumTrees)
 print("Maximum tree depth:", rf_model.getMaxDepth())
 
+# Save the trained Random Forest model
+model_path = Path("models/random_forest_v1").resolve()
+
+rf_model.write().overwrite().save(str(model_path))
+
+print(f"Random Forest model saved to: {model_path}")
 
 # 7. Extract feature importance
 feature_importances = rf_model.featureImportances
