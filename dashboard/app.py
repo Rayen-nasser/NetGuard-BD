@@ -3,6 +3,13 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from pyspark.sql import SparkSession
+from pyspark.ml.classification import RandomForestClassificationModel
+from pyspark.ml.functions import vector_to_array
+
+from pyspark.ml.feature import VectorAssembler
+from pyspark.sql import functions as F
+
 # Page configuration
 st.set_page_config(
     page_title="NetGuard-BD",
@@ -16,6 +23,8 @@ st.set_page_config(
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "reports" / "dashboard_data"
+FIGURES_DIR = BASE_DIR / "reports" / "figures"
+MODEL_PATH = BASE_DIR / "models" / "random_forest_v1"
 
 @st.cache_data
 def load_dashboard_data(
@@ -377,3 +386,294 @@ The classification results are specific to the CIC-IDS2017 dataset
 and our experimental split. They do not guarantee equivalent
 performance on real-world network traffic.
 """)
+
+
+@st.cache_resource
+def load_prediction_resources():
+    spark = (
+        SparkSession.builder
+        .appName("NetGuard-BD-Dashboard")
+        .master("local[2]")
+        .getOrCreate()
+    )
+
+    spark.sparkContext.setLogLevel("ERROR")
+
+    # Load the saved Random Forest
+    model = RandomForestClassificationModel.load(
+        str(MODEL_PATH)
+    )
+
+    # Recover the exact feature order used during training
+    test_path = BASE_DIR / "data" / "processed" / "ml_test_v1"
+    test_df = spark.read.parquet(str(test_path))
+
+    metadata = test_df.schema["features"].metadata
+    attributes = metadata.get("ml_attr", {}).get("attrs", {})
+
+    feature_attributes = [
+        attribute
+        for group in attributes.values()
+        for attribute in group
+    ]
+
+    feature_names = [
+        attribute["name"]
+        for attribute in sorted(
+            feature_attributes,
+            key=lambda attribute: attribute["idx"]
+        )
+    ]
+
+    return spark, model, feature_names
+
+
+# ==========================================
+# LIVE MODEL TESTING
+# ==========================================
+
+st.divider()
+st.header("🧪 Live Model Testing")
+
+st.write(
+    "Upload a network traffic CSV file to classify "
+    "flows as Normal or Attack using the trained Random Forest model."
+)
+
+uploaded_file = st.file_uploader(
+    "Upload network traffic CSV",
+    type=["csv"],
+    help="Upload a CSV containing the 77 numerical features used during training."
+)
+
+if uploaded_file is not None:
+    uploaded_data = pd.read_csv(uploaded_file)
+
+    st.subheader("Uploaded Dataset")
+    st.write(f"Number of records: {len(uploaded_data):,}")
+    st.dataframe(
+        uploaded_data,
+        width="stretch",
+        height=400,
+        alt="All uploaded network traffic records"
+    )
+
+    st.success("CSV uploaded successfully!")
+
+    st.subheader("Random Forest Predictions")
+
+    if st.button("🚀 Analyze Network Traffic", type="primary"):
+        prediction_status = st.status(
+            "Analyzing network traffic...",
+            type="compact"
+        )
+
+        try:
+            spark, model, feature_names = load_prediction_resources()
+
+            missing_columns = [
+                col for col in feature_names
+                if col not in uploaded_data.columns
+            ]
+
+            if missing_columns:
+                prediction_status.update(
+                    label="Required features are missing",
+                    state="error"
+                )
+                st.error(
+                    f"Missing {len(missing_columns)} required features: "
+                    f"{missing_columns[:5]}"
+                )
+            else:
+                feature_data = uploaded_data[
+                    feature_names
+                ].copy()
+
+                for col in feature_names:
+                    feature_data[col] = pd.to_numeric(
+                        feature_data[col],
+                        errors="coerce"
+                    )
+
+                if "target" in uploaded_data.columns:
+                    feature_data["target"] = uploaded_data["target"]
+
+                spark_df = spark.createDataFrame(feature_data)
+
+                for col in feature_names:
+                    spark_df = spark_df.withColumn(
+                        col, F.col(col).cast("double")
+                    )
+
+                imputation_means = {
+                    "Flow Bytes/s_imputed": 1517793.3245473674,
+                    "Flow Packets/s_imputed": 69888.7022965441
+                }
+
+                for col, mean_value in imputation_means.items():
+                    spark_df = spark_df.withColumn(
+                        col,
+                        F.when(
+                            F.col(col).isNull() | F.isnan(F.col(col)),
+                            F.lit(mean_value)
+                        ).otherwise(F.col(col))
+                    )
+
+                invalid_columns = []
+
+                for col in feature_names:
+                    invalid_count = spark_df.filter(
+                        F.col(col).isNull() | F.isnan(F.col(col))
+                    ).limit(1).count()
+
+                    if invalid_count:
+                        invalid_columns.append(col)
+
+                if invalid_columns:
+                    prediction_status.update(
+                        label="Invalid feature values found",
+                        state="error"
+                    )
+                    st.error(
+                        "Invalid or missing values in: "
+                        + ", ".join(invalid_columns[:10])
+                    )
+                else:
+                    assembler = VectorAssembler(
+                        inputCols=feature_names,
+                        outputCol="features"
+                    )
+
+                    assembled_df = assembler.transform(spark_df)
+                    predictions = model.transform(assembled_df)
+
+                    results = (
+                        predictions
+                        .withColumn(
+                            "Predicted Label",
+                            F.when(
+                                F.col("prediction") == 0.0,
+                                "Normal"
+                            ).otherwise("Attack")
+                        )
+                        .withColumn(
+                            "Attack Probability (%)",
+                            F.round(
+                                vector_to_array("probability")[1] * 100,
+                                2
+                            )
+                        )
+                    )
+
+                    if "target" in uploaded_data.columns:
+                        results = (
+                            results
+                            .withColumn(
+                                "Actual Label",
+                                F.when(
+                                    F.col("target") == 0.0,
+                                    "Normal"
+                                ).otherwise("Attack")
+                            )
+                            .withColumn(
+                                "Result",
+                                F.when(
+                                    F.col("target") == F.col("prediction"),
+                                    "Correct"
+                                ).otherwise("Incorrect")
+                            )
+                        )
+
+                    display_columns = [
+                        "Predicted Label",
+                        "Attack Probability (%)"
+                    ]
+
+                    if "target" in uploaded_data.columns:
+                        display_columns += [
+                            "Actual Label", "Result"
+                        ]
+
+                    result_pdf = (
+                        results.select(*display_columns).toPandas()
+                    )
+
+                    prediction_status.update(
+                        label="Prediction complete",
+                        state="complete"
+                    )
+                    st.success("Predictions generated successfully!")
+                    st.dataframe(
+                        result_pdf,
+                        width="stretch"
+                    )
+
+                    st.subheader("Prediction Distribution")
+                    prediction_counts = result_pdf[
+                        "Predicted Label"
+                    ].value_counts()
+                    st.bar_chart(
+                        prediction_counts,
+                        alt="Number of predicted Normal and Attack flows"
+                    )
+
+                    attack_count = (
+                        result_pdf["Predicted Label"] == "Attack"
+                    ).sum()
+                    normal_count = (
+                        result_pdf["Predicted Label"] == "Normal"
+                    ).sum()
+
+                    col1, col2 = st.columns(2)
+                    col1.metric("Normal Flows", int(normal_count))
+                    col2.metric("Attack Flows", int(attack_count))
+
+                    if "Result" in result_pdf.columns:
+                        correct = (
+                            result_pdf["Result"] == "Correct"
+                        ).sum()
+
+                        st.metric(
+                            "Correct Predictions",
+                            f"{correct}/{len(result_pdf)}"
+                        )
+
+                    if "Actual Label" in result_pdf.columns:
+                        st.subheader("Confusion Matrix")
+
+                        from sklearn.metrics import confusion_matrix
+                        import matplotlib.pyplot as plt
+                        import seaborn as sns
+
+                        cm = confusion_matrix(
+                            result_pdf["Actual Label"],
+                            result_pdf["Predicted Label"],
+                            labels=["Normal", "Attack"]
+                        )
+
+                        fig, ax = plt.subplots(figsize=(6, 4))
+
+                        sns.heatmap(
+                            cm,
+                            annot=True,
+                            fmt="d",
+                            cmap="Blues",
+                            xticklabels=["Normal", "Attack"],
+                            yticklabels=["Normal", "Attack"],
+                            ax=ax
+                        )
+
+                        ax.set_xlabel("Predicted Label")
+                        ax.set_ylabel("Actual Label")
+                        ax.set_title("Random Forest Confusion Matrix")
+
+                        st.pyplot(fig)
+                        plt.close(fig)
+
+        except Exception as error:
+            prediction_status.update(
+                label="Prediction failed",
+                state="error"
+            )
+            st.error(f"Prediction failed: {error}")
