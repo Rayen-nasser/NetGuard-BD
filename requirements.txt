@@ -1,9 +1,6 @@
-pyspark==3.5.6
-pandas==2.3.3
-numpy==2.2.5
-matplotlib
-seaborn
-scikit-learn
-jupyter
-streamlit
-plotly
+streamlit>=1.40
+pandas>=2.2
+numpy>=1.26
+matplotlib>=3.9
+seaborn>=0.13
+plotly>=5.22
