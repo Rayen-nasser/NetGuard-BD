@@ -3,12 +3,15 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from pyspark.sql import SparkSession
-from pyspark.ml.classification import RandomForestClassificationModel
-from pyspark.ml.functions import vector_to_array
-
-from pyspark.ml.feature import VectorAssembler
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import SparkSession
+    from pyspark.ml.classification import RandomForestClassificationModel
+    from pyspark.ml.functions import vector_to_array
+    from pyspark.ml.feature import VectorAssembler
+    from pyspark.sql import functions as F
+    PYSPARK_AVAILABLE = True
+except ImportError:
+    PYSPARK_AVAILABLE = False
 
 # Page configuration
 st.set_page_config(
@@ -25,6 +28,7 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "reports" / "dashboard_data"
 FIGURES_DIR = BASE_DIR / "reports" / "figures"
 MODEL_PATH = BASE_DIR / "models" / "random_forest_v1"
+PREDICTION_AVAILABLE = PYSPARK_AVAILABLE and MODEL_PATH.exists()
 
 @st.cache_data
 def load_dashboard_data(
@@ -434,6 +438,17 @@ def load_prediction_resources():
 
 st.divider()
 st.header("🧪 Live Model Testing")
+
+if not PREDICTION_AVAILABLE:
+    st.info(
+        "Live prediction runs locally with Apache Spark and the trained "
+        "Random Forest model (models/random_forest_v1), which are not part "
+        "of this cloud deployment. All results above are the real Spark / "
+        "Spark MLlib outputs exported from the full pipeline. "
+        "Clone the repository and run `streamlit run dashboard/app.py` "
+        "to test the model on your own traffic CSV."
+    )
+    st.stop()
 
 st.write(
     "Upload a network traffic CSV file to classify "
