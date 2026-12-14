@@ -1,4 +1,8 @@
 # NetGuard-BD
+
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://netguard-bd-nnjkr3hmocdk34ivtwdyu7.streamlit.app/)
+
+**▶ Live demo:** https://netguard-bd-nnjkr3hmocdk34ivtwdyu7.streamlit.app/
 ## Design and Implementation of a Big Data Platform for Network Traffic Analysis and Intrusion Detection Using Apache Spark
 
 **Interim Technical Progress Report**
